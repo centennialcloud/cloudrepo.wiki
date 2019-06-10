@@ -22,8 +22,11 @@
 
 #### Get Started:
  1.Open VS Code, create a directory say "cloudrepo", Create a files say az-variables.tf,    main.tf and script.sh.
+ 
  2.Created terraform file main.tf will accomadate resource group, virtual machine, virtual network with a subnet and disk storage.
+ 
  3.Created script.sh will help to setup a linux environment and to insatll node, dotnet, brew and git packages, and then to attach disk and to mount it.
+ 
  4.Created az-variables.tf can be used to define variables and assign values to them.
 
  ### az-variables.tf:
@@ -265,7 +268,8 @@ echo "tooling complete"
 echo "installation complete"
 ```
 5.Once you have all the files do terraform init and terraform plan, this will help you to initialize the terraform and look for any errors.
-6.If you notice no errors and files to add do terraform apply, this should create resource group with VM and disk. Check the files by using ssh username@ipaddress in to virtual machine. You can able to see versions of packages and disk got mounted. 
+
+6.If you notice no errors and files to add do terraform apply, this should create resource group with VM and disk. Check the files by using ssh username@ipaddress in to virtual machine. You can able to see versions of packages and disk got mounted.
 
 
 
@@ -273,10 +277,3 @@ echo "installation complete"
 
 
     
-
-    
-
-    
-
-
-   
