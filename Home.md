@@ -15,13 +15,15 @@
 
 ### Tools:
 
-                   0S         –     Linux
-                   Platform   –     Terraform
-                   Engine      –    Docker
-                   Cloud Provider – Azure
+                0S              –     Linux
+                Platform        –     Terraform
+                Engine          –     Docker
+                Cloud Provider  –     Azure
 
 #### Get Started:
  1. Open VS Code and Create a terraform az-variables shown in figure in a .tf file, name it variable.tf
+    
+
     
 
 
