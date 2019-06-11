@@ -227,7 +227,8 @@ resource "azurerm_virtual_machine_data_disk_attachment" "main" {
   caching            = "ReadWrite"
 }
 ```
-### script file:
+### Script file:
+ Note: The following script provide 16.04 version of Ubuntu image, for 18.04 version add 18.04 in place of 16.04 with additional line of code "sudo add-apt-repository universe" after "sudo dpkg -i packages-microsoft-prod.deb" in the following script and create a new script.
 ```
 #!/bin/bash
 
@@ -270,6 +271,96 @@ echo "installation complete"
 5.Once you have all the files do terraform init and terraform plan, this will help you to initialize the terraform and look for any errors.
 
 6.If you notice no errors and files to add do terraform apply, this should create resource group with VM and disk. Check the files by using ssh username@ipaddress in to virtual machine. You can able to see versions of packages and disk got mounted.
+
+7.To host a web application based on node and dotnet create a file to create app service on azure, to do so create appservice.tf, az-variables.tf and output.tf.
+
+### appservice.tf
+```
+provider "azurerm" {
+  version = "=1.28.0"
+}
+
+resource "azurerm_resource_group" "main" {
+  name     = "${var.resource-group-name}"
+  location = "${var.location-name}"
+}
+resource "azurerm_app_service_plan" "main" {
+  name                = "${var.asp-name}"
+  location            = "${azurerm_resource_group.main.location}"
+  resource_group_name = "${azurerm_resource_group.main.name}"
+  kind                = "Linux"
+  reserved            = true
+
+  sku {
+    tier = "Standard"
+    size = "S1"
+  }
+}
+
+resource "azurerm_app_service" "main" {
+  name                = "${var.as-name}"
+  location            = "${azurerm_resource_group.main.location}"
+  resource_group_name = "${azurerm_resource_group.main.name}"
+  app_service_plan_id = "${azurerm_app_service_plan.main.id}"
+
+  site_config {
+    linux_fx_version         = "${var.application-setting[var.application-setting-str]}"
+    remote_debugging_enabled = true
+    remote_debugging_version = "VS2015"
+  }
+
+}
+
+```
+### az-variables.tf
+
+```
+# Resource group name - Change later
+variable "resource-group-name" {
+  type    = "string"
+}
+
+variable "location-name" {
+  type    = "string"
+  default = "southcentralus"
+}
+
+variable "asp-name" {
+  type = "string"
+}
+
+variable "as-name" {
+  type = "string"
+}
+
+variable "application-setting" {
+  type = "map"
+
+  default = {
+    "node"   = "NODE|10.14"
+    "dotnet" = "DOTNETCORE|2.2"
+  }
+}
+
+variable "application-setting-str" {
+  type = "string"
+}
+```
+### output.tf
+```
+output "app_service_name" {
+  value = "${azurerm_app_service.main.name}"
+}
+
+output "app_service_default_hostname" {
+  value = "https://${azurerm_app_service.main.default_site_hostname}"
+}
+```
+8.Once you have all the files do terraform init and terraform plan, this will help you to initialize the terraform and look for any errors.
+
+9.If you notice no errors and files to add do terraform apply, this should create resource group with app service and wish to delete do terraform destroy.
+
+10.Make files for creating storage and virtual network using terraform call it as storage.tf and network.tf
 
 
 
