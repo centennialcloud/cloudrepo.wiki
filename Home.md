@@ -21,6 +21,7 @@
                 Terminal        –     Bash, Powershell
                 
                 
+#### Azure account needed for implementation
 
 #### Get Started:
  1.Open VS Code, create a directory say "cloudrepo", Create a files say az-variables.tf,    main.tf and script.sh.
