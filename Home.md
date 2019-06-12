@@ -17,8 +17,10 @@
 
                 0S              –     Linux
                 Platform        –     Terraform
-                Engine          –     Docker
                 Cloud Provider  –     Azure
+                Terminal        –     Bash, Powershell
+                
+                
 
 #### Get Started:
  1.Open VS Code, create a directory say "cloudrepo", Create a files say az-variables.tf,    main.tf and script.sh.
@@ -27,11 +29,11 @@
  
  3.Created script.sh will help to setup a linux environment and to insatll node, dotnet, brew and git packages, and then to attach disk and to mount it.
  
- 4.Created az-variables.tf can be used to define variables and assign values to them.
+ 4.Created az-variables.tf can be used to define variables and assign values to them, output.tf is used to output the  public ipaddress of the virtual machine.
 
  ### az-variables.tf:
    
-   ```
+```
   variable "vm-size" {
   type = "map"
 
@@ -109,26 +111,15 @@ resource "azurerm_resource_group" "main" {
   location = "${var.location-name}"
 }
 
-resource "azurerm_managed_disk" "main" {
-  name                 = "diskName"                                # TODO: Convert to variable
-  location             = "${azurerm_resource_group.main.location}"
-  resource_group_name  = "${azurerm_resource_group.main.name}"
-  storage_account_type = "Standard_LRS"
-  create_option        = "Empty"
-  disk_size_gb         = "${var.disk-size[var.disk-size-str]}"     # TODO: Convert to variable
-}
-
 # Create VNet
-# TODO: Make VNET without hardcoding it
 resource "azurerm_virtual_network" "main" {
-  name                = "my-network"
+  name                = "${var.vm-name}-vnet"
   address_space       = ["10.0.0.0/24"]
   location            = "${azurerm_resource_group.main.location}"
   resource_group_name = "${azurerm_resource_group.main.name}"
 }
 
 #Create Subnet
-# TODO: Make Subnet without hardcoding it
 resource "azurerm_subnet" "internal" {
   name                 = "internal"
   resource_group_name  = "${azurerm_resource_group.main.name}"
@@ -137,9 +128,8 @@ resource "azurerm_subnet" "internal" {
 }
 
 # Create NIC
-# TODO: Make NIC without hardcoding it
 resource "azurerm_network_interface" "main" {
-  name                = "vm-nic"
+  name                = "${var.vm-name}-nic"
   location            = "${azurerm_resource_group.main.location}"
   resource_group_name = "${azurerm_resource_group.main.name}"
 
@@ -159,15 +149,13 @@ resource "azurerm_public_ip" "main" {
 }
 
 # Create virtual machine
-# TODO: Convert hardcoded items into variables
 resource "azurerm_virtual_machine" "main" {
-  name                  = "myVirtualMachine"                        # TODO: Convert to variable
+  name                  = "${var.vm-name}"
   location              = "${azurerm_resource_group.main.location}"
   resource_group_name   = "${azurerm_resource_group.main.name}"
   network_interface_ids = ["${azurerm_network_interface.main.id}"]
-  vm_size               = "${var.vm-size.[var.vm-size-str]}"        # TODO: Convert to variable
+  vm_size               = "${var.vm-size[var.vm-size-str]}"
 
-  # TODO: Convert to variable
   storage_image_reference {
     publisher = "Canonical"
     offer     = "UbuntuServer"
@@ -175,7 +163,6 @@ resource "azurerm_virtual_machine" "main" {
     version   = "latest"
   }
 
-  # TODO: Convert to variable
   os_profile {
     computer_name  = "hostname"
     admin_username = "${var.admin-username}"
@@ -187,10 +174,20 @@ resource "azurerm_virtual_machine" "main" {
   }
 
   storage_os_disk {
-    name              = "myosdisk1"
+    name              = "${var.vm-name}-os-disk"
     caching           = "ReadWrite"
     create_option     = "FromImage"
     managed_disk_type = "Standard_LRS"
+  }
+
+  storage_data_disk {
+    name              = "${var.vm-name}-disk"
+    caching           = "ReadWrite"
+    managed_disk_type = "Standard_LRS"
+    create_option     = "Empty"
+    lun               = "10"
+    caching           = "ReadWrite"
+    disk_size_gb      = "${var.disk-size[var.disk-size-str]}"
   }
 
   provisioner "file" {
@@ -200,7 +197,7 @@ resource "azurerm_virtual_machine" "main" {
       password = "${var.admin-password}"
     }
 
-    source      = "script.sh"
+    source      = "./scripts/ubuntu${var.vm-image-str}.sh"
     destination = "script.sh"
   }
 
@@ -212,19 +209,10 @@ resource "azurerm_virtual_machine" "main" {
     }
 
     inline = [
-      "touch test.txt",
       "chmod 777 ./script.sh",
       "./script.sh",
     ]
   }
-}
-
-# Attach disk to vm
-resource "azurerm_virtual_machine_data_disk_attachment" "main" {
-  managed_disk_id    = "${azurerm_managed_disk.main.id}"
-  virtual_machine_id = "${azurerm_virtual_machine.main.id}"
-  lun                = "10"
-  caching            = "ReadWrite"
 }
 ```
 ### Script file:
@@ -268,11 +256,20 @@ echo "tooling complete"
 ## exit script
 echo "installation complete"
 ```
+### output.tf
+```
+output "public_ip_address" {
+  description = "The actual ip address allocated for the resource."
+  value       = "${azurerm_public_ip.main.ip_address}"
+}
+```
 5.Once you have all the files do terraform init and terraform plan, this will help you to initialize the terraform and look for any errors.
 
 6.If you notice no errors and files to add do terraform apply, this should create resource group with VM and disk. Check the files by using ssh username@ipaddress in to virtual machine. You can able to see versions of packages and disk got mounted.
 
 7.To host a web application based on node and dotnet create a file to create app service on azure, to do so create appservice.tf, az-variables.tf and output.tf.
+
+Note: The below script used to set up application environment in linux, the windows environment doesn't support application runtime like node and dotnet.
 
 ### appservice.tf
 ```
@@ -360,7 +357,360 @@ output "app_service_default_hostname" {
 
 9.If you notice no errors and files to add do terraform apply, this should create resource group with app service and wish to delete do terraform destroy.
 
-10.Make files for creating storage and virtual network using terraform call it as storage.tf and network.tf
+10.Make files for creating virtual network using subnets and network security group rules, say main.tf, net-variables.tf, network.tf, networksg.tf, outputs.tf.
+
+### main.tf
+```
+provider "azuread" {
+  version = "~>0.3.0"
+}
+
+provider "azurerm" {
+  version = "~>1.28.0"
+}
+
+provider "azurestack" {
+  version = "~>0.5.0"
+}
+
+provider "random" {
+  version = "~>2.1.0"
+}
+
+```
+### net-variables.tf
+
+```
+variable "rg-name" {
+  description = "the name of the resource group"
+}
+
+variable "location" {
+  description = "The location of the resources"
+}
+
+variable "networkname" {
+  description = "The name of the network"
+}
+
+variable "netword-ii" {
+  description = "The Network Interface ID's which should be associated with the Virtual Machine."
+}
+```
+### network.tf
+```
+resource "azurerm_resource_group" "network-rg" {
+  name     = "${var.rg-name}"
+  location = "${var.location}"
+}
+
+resource "azurerm_virtual_network" "main-network" {
+  name                = "${var.networkname}-network"
+  address_space       = ["10.0.0.0/16"]
+  location            = "${var.location}"
+  resource_group_name = "${azurerm_resource_group.network-rg.name}"
+
+  subnet {
+    name           = "${var.networkname}-sub"
+    address_prefix = "10.0.0.0/18"
+  }
+}
+
+resource "azurerm_subnet" "private" {
+  name                 = "${var.networkname}-privatesub"
+  resource_group_name  = "${azurerm_resource_group.network-rg.name}"
+  virtual_network_name = "${azurerm_virtual_network.main-network.name}"
+  address_prefix       = "10.0.1.0/22"
+
+  delegation {
+    name = "windowsdelegation"
+
+    service_delegation {
+      name    = "Microsoft.ContainerInstance/containerGroups"
+      actions = ["Microsoft.Network/virtualNetworks/subnets/action"]
+    }
+  }
+}
+
+resource "azurerm_subnet" "public" {
+  name                 = "${var.networkname}-publicsub"
+  resource_group_name  = "${azurerm_resource_group.network-rg.name}"
+  virtual_network_name = "${azurerm_virtual_network.main-network.name}"
+  address_prefix       = "10.0.1.0/24"
+
+  delegation {
+    name = "windowsdelegation"
+
+    service_delegation {
+      name    = "Microsoft.ContainerInstance/containerGroups"
+      actions = ["Microsoft.Network/virtualNetworks/subnets/action"]
+    }
+  }
+}
+
+resource "azurerm_subnet_network_security_group_association" "public" {
+  subnet_id                 = "${azurerm_subnet.public.id}"
+  network_security_group_id = "${azurerm_network_security_group.public.id}"
+}
+
+resource "azurerm_subnet_network_security_group_association" "private" {
+  subnet_id                 = "${azurerm_subnet.private.id}"
+  network_security_group_id = "${azurerm_network_security_group.private.id}"
+}
+
+resource "azurerm_network_interface" "main" {
+  name                = "${var.netword-ii}"
+  location            = "${var.location}"
+  resource_group_name = "${azurerm_resource_group.network-rg.name}"
+
+  ip_configuration {
+    name                          = "configuration1"
+    subnet_id                     = "${azurerm_subnet.private.id}"
+    private_ip_address_allocation = "Dynamic"
+  }
+}
+```
+### networksg.tf
+
+```
+resource "azurerm_network_security_group" "private" {
+  name                = "${var.networkname}-privatensg"
+  location            = "${var.location}"
+  resource_group_name = "${azurerm_resource_group.network-rg.name}"
+
+  security_rule {
+    name                       = "Inboundsr"
+    priority                   = 100
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "22,80,443,3389"
+    destination_port_range     = "*"
+    source_address_prefix      = "VirtualNetwork"
+    destination_address_prefix = "*"
+  }
+
+  security_rule {
+    name                       = "Outboundsr"
+    priority                   = 100
+    direction                  = "Outbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "22,80,443,3389"
+    source_address_prefix      = "VirtualNetwork"
+    destination_address_prefix = "*"
+  }
+}
+
+resource "azurerm_network_security_group" "public" {
+  name                = "${var.networkname}-publicnsg"
+  location            = "${var.location}"
+  resource_group_name = "${azurerm_resource_group.network-rg.name}"
+
+  security_rule {
+    name                       = "Inboundsr"
+    priority                   = 100
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "22,80,443,3389"
+    destination_port_range     = "*"
+    source_address_prefix      = "*"
+    destination_address_prefix = "*"
+  }
+
+  security_rule {
+    name                       = "Outboundsr"
+    priority                   = 100
+    direction                  = "Outbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "22,80,443,3389"
+    source_address_prefix      = "*"
+    destination_address_prefix = "*"
+  }
+}
+
+```
+### outputs.tf
+```
+output "id" {
+  value = "${list(azurerm_virtual_network.main-network.id,azurerm_subnet.private.id,azurerm_subnet.public.id)}"
+}
+
+output "name" {
+  value = "${azurerm_virtual_network.main-network.name}"
+}
+
+output "address_space" {
+  value = "${azurerm_virtual_network.main-network.address_space}"
+}
+
+output "subnet" {
+  value = "${azurerm_virtual_network.main-network.subnet}"
+}
+
+output "ip_configurations" {
+  value = "${list(azurerm_subnet.private.ip_configurations,azurerm_subnet.public.ip_configurations)}"
+}
+
+output "address_prefix" {
+  value = "${list(azurerm_subnet.private.address_prefix,azurerm_subnet.public.ip_configurations)}"
+}
+
+```
+11.To create a storage resource with blob and file share use storage.tf and it uses inline output for displaying details of the file containers, say storage.tf
+
+```
+provider "azurerm" {
+     version = "~>1.28.0"
+}
+
+resource "azurerm_resource_group" "main" {
+  name     = "${var.resource-group-name}"
+  location = "${var.location-name}"
+}
+
+resource "azurerm_storage_account" "saccount" {
+    name    = "${var.storage-account-name}"
+    resource_group_name = "${var.resource-group-name}"
+    location = "${var.location-name}"
+    account_tier = "Standard"
+    account_replication_type = "LRS"
+}
+resource "azurerm_storage_container" "container" {
+  name                  = "${var.container-name}"
+  resource_group_name   = "${var.resource-group-name}"
+  storage_account_name  = "${var.storage-account-name}"
+  container_access_type = "private"
+}
+
+resource "azurerm_storage_share" "testshare" {
+  name = "sharename"
+  resource_group_name  = "${var.resource-group-name}"
+  storage_account_name = "${var.storage-account-name}"
+  quota = 50
+}
+
+output "storageinfo" {
+  value = "${azurerm_storage_account.saccount.primary_blob_endpoint}"
+}
+
+output "containerinfo" {
+  value = "${azurerm_storage_container.container.id}"
+}
+
+output "fileshareinfo" {
+    value = "${azurerm_storage_share.testshare.id}"
+}
+```
+12.For providing monitoring services to the applications or resources like health check, setup monitoring tool with terraform by monitor-group.tf, monitorgroup-vars.tf, monitorgroup.tfvars
+### monitor-group.tf
+```
+provider "azurerm" {
+    version = "=1.28.0"
+}
+
+resource "azurerm_resource_group" "test" {
+  name = "${var.rg-name}"
+  location = "southcentralus"
+}
+
+resource "azurerm_monitor_action_group" "test" {
+  name = "CriticalActionAlert"
+  resource_group_name = "${azurerm_resource_group.test.name}"
+  short_name = "cloudalerts"
+
+  email_receiver {
+    name = "cloudadmin"
+    email_address = "${var.email}"
+    }
+}
+```
+### monitorgroup-vars.tf 
+```
+variable "rg-name" {
+  type = "string"
+}
+
+variable "email" {
+  default = "fred.belotte@revature.com"
+}
+
+```
+### monitorgroup.tfvars
+```
+variable "azmon" {
+  type = "map"
+}
+```
+13.Identity file walks you through with subscriptions, tenants and service principle for assigning roles and creating users using RBAC, todo so create identity.tf, variables.tf files.
+
+### identity.tf
+```
+provider "azuread" {
+  version         = "~>0.3.0"
+  subscription_id = "${var.subscriptionid}"
+  tenant_id       = "${var.tenantid}"
+}
+
+provider "azurerm" {
+  version = "~>1.28.0"
+}
+
+resource "azuread_user" "test_user" {
+  user_principal_name = "${var.userprincipalname}"
+  display_name        = "${var.displayname}"
+  password            = "SecretP@sswd99!"
+}
+
+data "azurerm_subscription" "primary" {}
+
+resource "azurerm_role_assignment" "test" {
+  scope                = "${data.azurerm_subscription.primary.id}"
+  role_definition_name = "${var.role}"
+  principal_id         = "${azuread_user.test_user.id}"
+}
+```
+### variables.tf
+
+```
+variable "userprincipalname" {
+  description = "user principal name"
+}
+
+variable "displayname" {
+  description = "display name"
+}
+
+variable "subscriptionid" {
+  description = "subscription ID"
+}
+
+variable "tenantid" {
+  description = "tenant ID"
+}
+
+variable "role" {
+  description = "role"
+}
+```
+14.Once you have all the files do terraform init and terraform plan, this will help you to initialize the terraform and look for any errors.
+
+15.If you notice no errors and files to add do terraform apply, this should create resources you need, wish to delete do terraform destroy.
+
+16.Implementation of these steps build a infrastructure using platform independent tool terraform.
+
+17.Containerization is implemented using docker and these containers are managed through kubernetes - this is our next step to the process.
+
+
+
+
+
+
+
 
 
 
